@@ -1,7 +1,26 @@
 import {BrowserRouter, Routes, Route} from 'react-router-dom';
-
 import SignIn from './components/SignIn'
 import SignUp from './components/SignUp'
+import ProjectedRoute from './components/ProjectedRoute';
+import { useNavigate } from 'react-router-dom';
+
+function Dashboard(){
+  const navigate = useNavigate();
+
+  const handleLogout = () => {
+    localStorage.removeItem('token');
+    navigate('/login');
+  };
+
+  return(
+    <div>
+      <h1>Welcome to Mini Jira Dashboard</h1>
+      <button onClick={handleLogout} className='rounded-lg bg-red-500 py-2 px-3'>
+        Logout
+      </button>
+    </div>
+  );
+}
 
 function App() {
 
@@ -10,6 +29,11 @@ function App() {
       <Routes>
         <Route path="/login" element={<SignIn/>} />
         <Route path="/signup" element={<SignUp/>}/>
+
+        <Route element={<ProjectedRoute/>}>
+          <Route path="/dashboard" element={<Dashboard/>}/>
+        </Route>
+
       </Routes>
     </BrowserRouter>
   )

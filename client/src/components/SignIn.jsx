@@ -1,9 +1,11 @@
 import { useState } from "react";
 import api from '../services/api';
+import { useNavigate } from "react-router-dom";
 
 function SignIn(){
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
+    const navigate = useNavigate();
 
     const handleSubmit = async (e) => {
         e.preventDefault();
@@ -19,6 +21,7 @@ function SignIn(){
             localStorage.setItem('token', token);
             console.log('Logged in user:', user);
             alert('Login successful');
+            navigate('/dashboard');
 
         } catch (error){
             console.error('Login error:', error);
