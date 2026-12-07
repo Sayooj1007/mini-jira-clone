@@ -1,4 +1,5 @@
 import { useState } from "react";
+import api from '../services/api';
 
 function SignUp(){
     const [name, setName] = useState('');
@@ -6,14 +7,31 @@ function SignUp(){
     const [password, setPassword] = useState('');
     const [confirmPassword, setConfirmPassword] = useState('');
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
 
         if (password !== confirmPassword){
             alert('Password mismatch');
             return;
         }
-        console.log('SignUp details:',{name,email,password,confirmPassword});
+        
+        try{
+            const response = await api.post('/auth/signup',{
+                name,
+                email,
+                password
+            });
+            
+            alert(response.data.message);
+            console.log('Register user:', response.data.user);
+
+        } catch (error){
+            console.log('Signup error:', error);
+
+            const message = error.response?.data?.message || 'Unable to connect to server'
+            alert(message);
+        }
+        
     };
 
     return(

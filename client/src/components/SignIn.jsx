@@ -1,12 +1,32 @@
 import { useState } from "react";
+import api from '../services/api';
 
 function SignIn(){
     const [email, setEmail] = useState('');
     const [password, setPassword] = useState('');
 
-    const handleSubmit = (e) => {
+    const handleSubmit = async (e) => {
         e.preventDefault();
-        console.log('clicked submit:',{email,password});
+        
+        try{
+            const response = await api.post('/auth/signin',{
+                email,
+                password
+            });
+
+            const {token, user} = response.data;
+
+            localStorage.setItem('token', token);
+            console.log('Logged in user:', user);
+            alert('Login successful');
+
+        } catch (error){
+            console.error('Login error:', error);
+
+            const message = error.response?.data?.message || 'Unable to connect to server';
+            alert (message);
+        }
+
     };
 
     return(
@@ -61,7 +81,7 @@ function SignIn(){
                         Sign In
                     </button>
 
-                </form>
+               </form>
 
                 <p className="mt-6 text-center text-sm text-gray-500">
                     Create an account!{' '}
