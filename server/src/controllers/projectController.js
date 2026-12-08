@@ -98,5 +98,192 @@ const getProjects = async (req, res) => {
     }
 }
 
+const addProjectMember = async (req, res) => {
+    const {projectId} = req.params;
+    const {email, role} = req.body;
+    // validating the project id
+    if (!/^[1-9]\d*$/.test(projectId)){
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid project id'
+        });
+    }
+    //validating the request body
+    if (typeof email !== 'string' || !email.trim() || !['Admin', 'Member', 'Viewer'].includes(role)){
+        return res.status(400).json({
+            success: false,
+            message: 'valid email or role is required'
+        });
+    }
 
-module.exports = { createProject, getProjects };
+    try{
+        const projectResult = await pool.query(
+            `SELECT id FROM projects
+            WHERE id = $1`,[projectId]
+        );
+
+        if (projectResult.rows.length === 0){
+            return res.status(404).json({
+                success: false,
+                message: 'project not found'
+            });
+        }
+
+        const adminResult = await pool.query(
+            `SELECT role FROM project_members
+            WHERE project_id = $1 AND user_id = $2`,[projectId, req.user.userId]
+        );
+
+        if (adminResult.rows.length === 0 || adminResult.rows[0].role !== 'Admin'){
+            return res.status(403).json({
+                success: false,
+                message: 'only admins can add members'
+            });
+        }
+
+        const userResult = await pool.query(
+            `SELECT id, name, email FROM users
+            WHERE email = $1`,[email.trim()]
+        );
+
+        if (userResult.rows.length === 0){
+            return res.status(404).json({
+                success: false,
+                message: 'User not found'
+            });
+        }
+
+        const newUser = userResult.rows[0];
+
+        const memberResult = await pool.query(
+            `INSERT INTO project_members (project_id, user_id, role)
+            VALUES ($1, $2, $3)
+            RETURNING project_id, user_id, role, joined_at`,[projectId, newUser.id, role]
+        );
+
+        return res.status(201).json({
+            success: true,
+            message: 'added members successfully',
+            member: {
+                ...memberResult.rows[0],
+                name: newUser.name,
+                email: newUser.email
+            }
+        });
+
+
+    } catch (error){
+        console.error('add project member error:', error);
+
+        if (error.code === '23505'){
+            return res.status(409).json({
+                success: false,
+                message: 'user is already member of this project'
+            });
+        }
+        return res.status(500).json({
+            success: false,
+            message: 'Internal server error'
+        });
+    }
+}
+
+const RemoveProjectMember = async (req, res) => {
+    const {projectId, userId} = req.params;
+
+    if (!/^[1-9]\d*$/.test(projectId) || !/^[1-9]\d*$/.test(userId)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid project id or user id'
+        });
+    }
+    
+    const client = await pool.connect();
+
+    try{
+        await client.query('BEGIN');
+
+        const projectResult = await client.query(
+            `SELECT id FROM projects
+            WHERE id = $1`,[projectId]
+        );
+
+        if (projectResult.rows.length === 0){
+            await client.query('ROLLBACK');
+            return res.status(404).json({
+                success: false,
+                message: 'project not found'
+            });
+        }
+
+        const adminResult = await client.query(
+            `SELECT role FROM project_members
+            WHERE project_id = $1 AND user_id =$2`,[projectId, req.user.userId]
+        );
+
+        if (adminResult.rows.length === 0 || adminResult.rows[0].role !== 'Admin'){
+            await client.query('ROLLBACK');
+
+            return res.status(403).json({
+                success: false,
+                message: 'Only project admin can remove members'
+            });
+        }
+
+        const memberResult = await client.query(
+            `SELECT role FROM project_members
+            WHERE project_id = $1 AND user_id = $2`,[projectId, userId]
+        );
+
+        if (memberResult.rows.length === 0 ){
+            await client.query('ROLLBACK')
+
+            return res.status(404).json({
+                success: false,
+                message: 'user is not a member of this project'
+            });
+        }
+
+        if (memberResult.rows[0].role === 'Admin'){
+            const adminCountResult = await client.query(
+                `SELECT COUNT(*) AS count FROM project_members
+                WHERE project_id = $1 AND role = 'Admin'`,[projectId]
+            );
+
+            if (Number(adminCountResult.rows[0].count) <= 1){
+                await client.query('ROLLBACK');
+
+                return res.status(400).json({
+                    success: false,
+                    message: 'Cannot remove the last admin of the project'
+                });
+            }
+        }
+
+        await client.query(
+            `DELETE FROM project_members
+            WHERE project_id = $1 AND user_id = $2`,[projectId, userId]
+        );
+
+        await client.query('COMMIT');
+
+        return res.status(200).json({
+            success: true,
+            message: 'removed project member successfully'
+        });
+
+    } catch (error){
+        await client.query('ROLLBACK');
+
+        console.error('remove project member error:', error)
+
+        return res.status(500).json({
+            success: false,
+            message: 'internal server error'
+        });
+    } finally {
+        client.release();
+    }
+}
+
+module.exports = { createProject, getProjects, addProjectMember, RemoveProjectMember };
