@@ -1,0 +1,102 @@
+const pool = require('../config/db');
+
+const createProject = async (req, res) => {
+
+    const {name, project_key} = req.body;
+
+    if (!name || !project_key){
+        return res.status(400).json({
+            success: false,
+            message: 'Project name and key are required'
+        });
+    }
+
+    const projectName = name.trim();
+    const projectKey = project_key.trim().toUpperCase();
+
+    if (!projectName || !/^[A-Z][A-Z0-9]{1,9}$/.test(projectKey)){
+        return res.status(400).json({
+            success: false,
+            message: 'Invalid project name or key'
+        });
+    }
+
+    const client = await pool.connect();
+    let transcationStarted = false;
+
+    try{
+        await client.query('BEGIN');
+        transcationStarted = true;
+
+        const projectResult = await client.query(
+            `INSERT INTO projects (name, project_key, created_by)
+            VALUES ($1, $2, $3)
+            RETURNING *`, [projectName, projectKey, req.user.userId]
+        );
+
+        const project = projectResult.rows[0];
+
+        await client.query(
+            `INSERT INTO project_members (project_id, user_id, role)
+            VALUES ($1, $2, $3)`,[project.id, req.user.userId, 'Admin']
+        );
+
+        await client.query('COMMIT');
+        transcationStarted = false;
+
+        return res.status(201).json({
+            success: true,
+            message: 'project created successfully',
+            project
+        })
+
+    } catch (error){
+        if (transcationStarted){
+            await client.query('ROLLBACK');
+        }
+        console.error('project creation error:',error);
+
+        if (error.code === '23505'){
+            return res.status(409).json({
+                success: false,
+                message: 'project key already exist'
+            });
+        }
+        return res.status(500).json({
+            success: false,
+            message: 'internal server error'
+        })
+    } finally{
+        client.release();
+    }
+};
+
+const getProjects = async (req, res) => {
+    try{
+        const result = await pool.query(
+            `SELECT p.id, p.name, p.project_key, p.created_by, p.created_at, pm.role
+            FROM projects p
+            INNER JOIN project_members pm ON p.id = pm.project_id
+            WHERE pm.user_id = $1
+            ORDER BY p.created_at DESC`, [req.user.userId]
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: 'Listed projects',
+            count: result.rows.length,
+            projects: result.rows
+        });
+
+    } catch (error){
+        console.error('Get projects error:', error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'Internal server error'
+        });
+    }
+}
+
+
+module.exports = { createProject, getProjects };
