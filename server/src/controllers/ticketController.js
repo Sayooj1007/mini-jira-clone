@@ -185,6 +185,23 @@ const createTicket = async (req, res) => {
             ]
         );
 
+        const ticket = ticketResult.rows[0];
+
+        // record ticket creation activity
+        await client.query(
+            `INSERT INTO ticket_activities(
+            ticket_id, user_id, action, field_name, old_value, new_value)
+            VALUES ($1, $2, $3, $4, $5, $6)`,
+            [
+                ticket.id,
+                req.user.userId,
+                'created',
+                null,
+                null,
+                `Ticket ${project_key}-${ticket.ticket_number} created`
+            ]
+        );
+
         await client.query('COMMIT');
         transactionStarted = false;
 
@@ -563,7 +580,7 @@ const updateTicket = async (req, res) => {
     }
 
     if (assignee_id !== undefined){
-        if (assignee_id !== null && !Number.isSafeInteger(assignee_id) || assignee_id <= 0){
+        if (assignee_id !== null && (!Number.isSafeInteger(assignee_id)) || assignee_id <= 0){
             return res.status(400).json({
                 success: false,
                 message: 'invalid assignee id'
@@ -586,7 +603,7 @@ const updateTicket = async (req, res) => {
         await client.query('BEGIN');
 
         const ticketResult = await client.query(
-            `SELECT id, project_id, status
+            `SELECT *
             FROM tickets 
             WHERE id = $1`,[ticketId]
         );
@@ -688,14 +705,14 @@ const updateTicket = async (req, res) => {
         setClauses.push('version = version + 1');
         setClauses.push('updated_at = CURRENT_TIMESTAMP');
 
-        const updatesResult = await client.query(
+        const updateResult = await client.query(
             `UPDATE tickets
             SET ${setClauses.join(', ')}
             WHERE id = ${ticketIdPlaceholder} AND version = ${versionPlaceholder}
             RETURNING *`,values
         );
 
-        if (updatesResult.rows.length === 0){
+        if (updateResult.rows.length === 0){
             await client.query('ROLLBACK');
 
             return res.status(409).json({
@@ -704,12 +721,41 @@ const updateTicket = async (req, res) => {
             });
         }
 
+        const updatedTicket = updateResult.rows[0];
+
+        //record changes
+
+        for (const update of updates){
+            const field = update.column;
+
+            const oldValue = currentTicket[field];
+            const newValue = updatedTicket[field];
+
+            if (oldValue === newValue){
+                continue;
+            }
+
+                await client.query(
+                `INSERT INTO ticket_activities(
+                ticket_id, user_id, action, field_name, old_value, new_value)
+                VALUES ($1, $2, $3, $4, $5, $6)`,
+                [
+                    ticketId,
+                    req.user.userId,
+                    'updated',
+                    field,
+                    oldValue === null ? null : String(oldValue),
+                    newValue === null ? null : String(newValue)
+                ]
+            );
+        }
+
         await client.query('COMMIT');
 
         return res.status(200).json({
             success: true,
             message: 'Ticket updated successfully',
-            ticket: updatesResult.rows[0]
+            ticket: updateResult.rows[0]
         });
 
 
