@@ -483,4 +483,229 @@ const getTicketById = async (req, res) => {
     }
 }
 
-module.exports = { createTicket, getProjectTickets, getTicketById };
+const updateTicket = async (req, res) => {
+    const {ticketId} = req.params;
+
+    const {
+        title,
+        description,
+        type,
+        priority,
+        status,
+        assignee_id,
+        version,
+    } = req.body || {};
+
+    if (!/^[1-9]\d*$/.test(ticketId)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid ticket id'
+        });
+    }
+
+    if (!Number.isSafeInteger(version) || version < 1){
+        return res.status(400).json({
+            success: false,
+            message: 'a valid ticket version is required'
+        });
+    }
+
+    const updates = [];
+
+    if (title !== undefined){
+        if (typeof title !== 'string' || !title.trim()){
+            return res.status(400).json({
+                success: false,
+                message: 'ticket title cannot be empty'
+            });
+        }
+        updates.push({column: 'title', value: title.trim()});
+    }
+
+    if (description !== undefined){
+        if (description !== null && typeof description !== 'string'){
+            return res.status(400).json({
+                success: false,
+                message: 'invalid description'
+            });
+        }
+        updates.push({column: 'description', value: description});
+    }
+
+    if (type !== undefined){
+        if (!['Task', 'Bug', 'Story'].includes(type)){
+            return res.status(400).json({
+                success: false,
+                message: 'invalid ticket type'
+            });
+        }
+        updates.push({column: 'type', value: type});
+    }
+
+    if (priority !== undefined){
+        if (!['Low', 'Medium', 'High'].includes(priority)){
+            return res.status(400).json({
+                success: false,
+                message: 'invalid ticket priority'
+            });
+        }
+        updates.push({column: 'priority', value: priority});
+    }
+
+    if (status !== undefined){
+        if (!['To Do', 'In Progress', 'In Review', 'Done'].includes(status)){
+            return res.status(400).json({
+                success: false,
+                message: 'invalid ticket status'
+            });
+        }
+        updates.push({column: 'status', value: status});
+    }
+
+    if (assignee_id !== undefined){
+        if (assignee_id !== null && !Number.isSafeInteger(assignee_id) || assignee_id <= 0){
+            return res.status(400).json({
+                success: false,
+                message: 'invalid assignee id'
+            });
+        }
+        updates.push({column: 'assignee_id', value: assignee_id});
+    }
+
+    if (updates.length === 0){
+        return res.status(400).json({
+            success: false,
+            message: 'At least one ticket field must be provided'
+        });
+    }
+
+    const client = await pool.connect()
+
+    try{
+        
+        await client.query('BEGIN');
+
+        const ticketResult = await client.query(
+            `SELECT id, project_id, status
+            FROM tickets 
+            WHERE id = $1`,[ticketId]
+        );
+
+        if (ticketResult.rows.length === 0){
+            await client.query('ROLLBACK');
+
+            return res.status(404).json({
+                success: false,
+                message: 'ticket not found'         
+            });
+        }
+
+        const currentTicket = ticketResult.rows[0];
+
+        const membershipResult = await client.query(
+            `SELECT role FROM project_members
+            WHERE project_id = $1 AND user_id = $2`,[currentTicket.project_id, req.user.userId]
+        );
+
+        if (membershipResult.rows.length === 0){
+            await client.query('ROLLBACK');
+            return res.status(403).json({
+                success: false,
+                message: 'you are not a member of this project'
+            });
+        }
+
+        const userRole = membershipResult.rows[0].role;
+
+        if (userRole === 'Viewer'){
+            await client.query('ROLLBACK');
+
+            return res.status(403).json({
+                success: false,
+                message: 'Viewers cannot update tickets'
+            });
+        }
+
+        // only admin reopen completed tickets
+        if (currentTicket.status === 'Done' && status !== undefined && status !== 'Done' && userRole !== 'Admin'){
+            await client.query('ROLLBACK');
+
+            return res.status(403).json({
+                success: false,
+                message: 'only admins can reopen completed tickets'
+            });
+        }
+
+        //validating assignee's project membership
+        if (assignee_id !== undefined && assignee_id !== null){
+            const assigneeResult = await client.query(
+                `SELECT user_id FROM project_members
+                WHERE project_id = $1 AND user_id = $2`,[currentTicket.project_id, assignee_id]
+            );
+
+            if (assigneeResult.rows.length === 0){
+                await client.query('ROLLBACK');
+                return res.status(400).json({
+                    success: false,
+                    message: 'Assignee must be member of this project'
+                });
+            }
+        }
+
+        //parameterized update query
+        const setClauses = [];
+        const values = [];
+
+        for (const update of updates){
+            values.push(update.value);
+            setClauses.push(`${update.column} = $${values.length}`);
+        }
+
+        values.push(version);
+        const versionPlaceholder = `$${values.length}`;
+
+        values.push(ticketId);
+        const ticketIdPlaceholder = `$${values.length}`;
+
+        setClauses.push('version = version + 1');
+        setClauses.push('updated_at = CURRENT_TIMESTAMP');
+
+        const updatesResult = await client.query(
+            `UPDATE tickets
+            SET ${setClauses.join(', ')}
+            WHERE id = ${ticketIdPlaceholder} AND version = ${versionPlaceholder}
+            RETURNING *`,values
+        );
+
+        if (updatesResult.rows.length === 0){
+            await client.query('ROLLBACK');
+
+            return res.status(409).json({
+                success: false,
+                message: 'Ticket has been modified by another user. Please refresh and try again'
+            });
+        }
+
+        await client.query('COMMIT');
+
+        return res.status(200).json({
+            success: true,
+            message: 'Ticket updated successfully',
+            ticket: updatesResult.rows[0]
+        });
+
+
+    } catch (error){
+        await client.query('ROLLBACK');
+
+        console.error('update ticket error:', error);
+        return res.status(500).json({
+            success: false,
+            message: 'internal server error'
+        });
+    } finally{
+        client.release();
+    }
+}
+
+module.exports = { createTicket, getProjectTickets, getTicketById, updateTicket };
