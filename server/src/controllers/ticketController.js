@@ -227,6 +227,81 @@ const getProjectTickets = async (req, res) => {
         });
     }
 
+    // read query parameters
+    const {status, priority, type, assignee_id, search, sort_by = 'ticket_number', sort_order = 'ASC'} = req.query;
+
+    const page = req.query.page === undefined ? 1 : Number(req.query.page);
+
+    const limit = req.query.limit === undefined ? 20 : Number(req.query.limit);
+
+    if (!Number.isSafeInteger(page) || page < 1 || !Number.isSafeInteger(limit) || limit < 1 || limit > 100){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid page or limit. Limit must be between 1 and 100'
+        });
+    }
+
+    if (status && !['To Do', 'In Progress', 'In Review', 'Done'].includes(status)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid status'
+        });
+    }
+
+    if (priority && !['Low', 'Medium', 'High'].includes(priority)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid priority'
+        })
+    }
+
+    if (type && !['Task', 'Bug', 'Story'].includes(type)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid type'
+        });
+    }
+
+    if (assignee_id !== undefined && !/^[1-9]\d*$/.test(assignee_id)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid assignee id'
+        });
+    }
+
+    if (search !== undefined && typeof search !== 'string'){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid search value'
+        });
+    }
+
+    const sortColumns = {
+        ticket_number: 't.ticket_number',
+        title: 't.title',
+        priority: 't.priority',
+        status: 't.status',
+        type: 't.type',
+        created_at: 't.created_at',
+        updated_at: 't.updated_at'
+    };
+
+    if (!sortColumns[sort_by]){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid sort field'
+        });
+    }
+
+    const sortOrder = sort_order.toUpperCase();
+
+    if (!['ASC', 'DESC'].includes(sortOrder)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid sort order'
+        });
+    }
+
     try{
 
         const membershipResult = await pool.query(
@@ -240,6 +315,49 @@ const getProjectTickets = async (req, res) => {
                 message: 'you are not a member of this project'
             });
         }
+
+        const filterValues = [projectId];
+        const conditions = ['t.project_id = $1'];
+
+        if (status){
+            filterValues.push(status);
+            conditions.push(`t.status = $${filterValues.length}`);
+        }
+
+        if (priority){
+            filterValues.push(priority);
+            conditions.push(`t.priority = $${filterValues.length}`);
+        }
+
+        if (type){
+            filterValues.push(priority);
+            conditions.push(`t.type = $${filterValues.length}`);
+        }
+
+        if (assignee_id){
+            filterValues.push(assignee_id);
+            conditions.push(`t.assignee_id = $${filterValues.length}`);
+        }
+
+        if (search && search.trim()){
+            filterValues.push(`%${search.trim()}%`);
+            const searchPlaceholder = `$${filterValues.length}`
+            conditions.push(`t.title ILIKE ${searchPlaceholder} OR t.description ILIKE ${searchPlaceholder}`);
+        }
+
+        const whereClause = conditions.join(' AND ');
+        // total matching ticket count
+        const countResult = await pool.query(
+            `SELECT COUNT(*) AS total
+            FROM tickets t
+            WHERE ${whereClause}`,filterValues
+        );
+
+        const total = Number(countResult.rows[0].total);
+        // calculate pagination
+        const offset = (page - 1) * limit;
+
+        const ticketValues = [...filterValues, limit, offset];
 
         const result = await pool.query(
             `SELECT t.id,
@@ -262,13 +380,21 @@ const getProjectTickets = async (req, res) => {
             FROM tickets t INNER JOIN projects p ON t.project_id = p.id
             INNER JOIN users reporter ON t.reporter_id = reporter.id
             LEFT JOIN users assignee ON t.assignee_id = assignee.id
-            WHERE t.project_id = $1
-            ORDER BY t.ticket_number ASC`,[projectId] 
+            WHERE ${whereClause}
+            ORDER BY ${sortColumns[sort_by]} ${sortOrder}, t.ticket_number ASC
+            LIMIT $${filterValues.length + 1}
+            OFFSET $${filterValues.length + 2}`,ticketValues 
         );
 
         return res.status(200).json({
-            success: false,
+            success: true,
             message: 'project tickets listed',
+            pagination: {
+                page,
+                limit,
+                total,
+                totalPages: Math.ceil(total / limit)
+            },
             count: result.rows.length,
             tickets: result.rows
         });
