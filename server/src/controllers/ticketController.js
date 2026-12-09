@@ -116,7 +116,7 @@ const createTicket = async (req, res) => {
 
         if (parent_ticket_id !== undefined && parent_ticket_id !== null){
             const parentResult = await client.query(
-                `SELECT id, project_id FROM tickets
+                `SELECT id, parent_ticket_id FROM tickets
                 WHERE id = $1 AND project_id = $2`,[parent_ticket_id, project_id]
             );
 
@@ -648,6 +648,24 @@ const updateTicket = async (req, res) => {
                 return res.status(400).json({
                     success: false,
                     message: 'Assignee must be member of this project'
+                });
+            }
+        }
+
+        //prvent completing a parent with unfinished subtasks
+        if (status === 'Done'){
+            const subtaskResult = await client.query(
+                `SELECT id, ticket_number, status FROM tickets
+                WHERE parent_ticket_id = $1 AND status <> 'Done'`,[ticketId]
+            );
+
+            if (subtaskResult.rows.length > 0){
+                await client.query('ROLLBACK');
+
+                return res.status(400).json({
+                    success: false,
+                    message: 'Cannot complete this ticket while it has unfinished subtasks',
+                    unfinished_subtasks: subtaskResult.rows
                 });
             }
         }
