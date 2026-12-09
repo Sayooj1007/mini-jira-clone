@@ -409,4 +409,78 @@ const getProjectTickets = async (req, res) => {
     }
 }
 
-module.exports = { createTicket, getProjectTickets };
+const getTicketById = async (req, res) => {
+    const {ticketId} = req.params;
+
+    if (!/^[1-9]\d*$/.test(ticketId)){
+        return res.status(400).json({
+            success: false,
+            message: 'invalid ticket id'
+        });
+    }
+
+    try{
+        
+        const result = await pool.query(
+            `SELECT t.id,
+            t.project_id,
+            p.project_key || '-' || t.ticket_number AS ticket_key,
+            t.ticket_number,
+            t.title,
+            t.description,
+            t.type,
+            t.priority,
+            t.status,
+            t.reporter_id,
+            reporter.name AS reporter_name,
+            t.assignee_id,
+            assignee.name AS assignee_name,
+            t.parent_ticket_id,
+            t.version,
+            t.created_at,
+            t.updated_at
+            FROM tickets t INNER JOIN projects p ON t.project_id = p.id
+            INNER JOIN users reporter ON t.reporter_id = reporter.id
+            LEFT JOIN users assignee ON t.assignee_id = assignee.id
+            WHERE t.id = $1`,[ticketId]
+        );
+
+        if (result.rows.length === 0){
+
+            return res.status(404).json({
+                success: false,
+                message: 'ticket not found'
+            });
+        }
+
+        const ticket = result.rows[0];
+
+        const membershipResult = await pool.query(
+            `SELECT id FROM project_members
+            WHERE project_id = $1 AND user_id = $2`,[ticket.project_id, req.user.userId]
+        );
+
+        if (membershipResult.rows.length === 0){
+            return res.status(403).json({
+                success: false,
+                message: 'you are not member of this project'
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: 'ticket listed by id',
+            ticket
+        });
+
+    } catch (error){
+        console.error('get ticket by id error:',error);
+
+        return res.status(500).json({
+            success: false,
+            message: 'internal server error'
+        })
+    }
+}
+
+module.exports = { createTicket, getProjectTickets, getTicketById };
