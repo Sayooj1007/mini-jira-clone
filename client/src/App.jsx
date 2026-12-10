@@ -3,6 +3,7 @@ import SignIn from './components/SignIn'
 import SignUp from './components/SignUp'
 import ProjectedRoute from './components/ProjectedRoute';
 import { useNavigate } from 'react-router-dom';
+import Projects from './pages/Projects';
 
 function Dashboard(){
   const navigate = useNavigate();
@@ -32,6 +33,7 @@ function App() {
 
         <Route element={<ProjectedRoute/>}>
           <Route path="/dashboard" element={<Dashboard/>}/>
+          <Route path="/projects" element={<Projects/>}/>
         </Route>
 
       </Routes>
