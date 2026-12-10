@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import api from '../services/api';
 import CreateTicket from '../components/CreateTicket';
+import TicketDetails from '../components/TicketDetails';
 
 function ProjectBoard() {
     const {projectId} = useParams();
@@ -10,6 +11,7 @@ function ProjectBoard() {
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState('');
     const [showCreateForm, setShowCreateForm] = useState(false);
+    const [selectedTicket, setSelectedTicket] = useState(null);
 
     const statuses = ['To Do', 'In Progress', 'In Review', 'Done'];
 
@@ -105,7 +107,11 @@ function ProjectBoard() {
                                     <p className='text-sm text-gray-500'>No Tickets</p>
                                 ) : (
                                     statusTickets.map((ticket) => (
-                                        <div key={ticket.id} className='rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition hover:shadow-md'>
+                                        <div 
+                                            key={ticket.id}
+                                            onClick={() => setSelectedTicket(ticket)}
+                                            className='cursor-pointer rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition hover:shadow-md'
+                                        >
                                             <div className='mb-3 flex items-center justify-between'>
                                                 <span className='text-xs font-semibold text-blue-600'>
                                                     {ticket.ticket_key}
@@ -141,6 +147,22 @@ function ProjectBoard() {
                     );
                 })}
             </div>
+            {selectedTicket && (
+                <TicketDetails
+                key={selectedTicket.id}
+                ticket={selectedTicket}
+                onClose={() => setSelectedTicket(null)}
+                onTicketUpdated={(updatedTicket) => {
+                    setTickets((previous) => 
+                    previous.map((ticket) =>
+                    ticket.id === updatedTicket.id ? {...ticket, ...updatedTicket} : ticket));
+
+                    setSelectedTicket((previous) => ({
+                        ...previous,
+                        ...updatedTicket
+                    }));
+                }}/>
+            )}
         </div>
     );
 }
