@@ -2,10 +2,12 @@ import { useState } from "react";
 import api from "../services/api";
 import TicketComments from "./TicketComments";
 import TicketActivity from "./TicketActivity";
+import CreateSubtask from "./CreateSubtask";
 
-function TicketDetails({ ticket, onClose, onTicketUpdated }) {
-  const [activeTab, setActiveTab] = useState("comments")
+function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
+  const [activeTab, setActiveTab] = useState("comments");
   const [isEditing, setIsEditing] = useState(false);
+  const [showSubtaskForm, setShowSubtaskForm] = useState(false);
   const [formData, setFormData] = useState({
     title: ticket.title,
     description: ticket.description || "",
@@ -174,7 +176,7 @@ function TicketDetails({ ticket, onClose, onTicketUpdated }) {
 
             <div className="space-y-4">
               <div>
-                <p className="text-sm font-medium text-gray-500">Descriptiom</p>
+                <p className="text-sm font-medium text-gray-500">Description</p>
 
                 <p className="mt-1 text-gray-800">
                   {ticket.description || "No description provided"}
@@ -207,6 +209,28 @@ function TicketDetails({ ticket, onClose, onTicketUpdated }) {
                 </p>
               </div>
             </div>
+            {!ticket.parent_ticket_id && (
+              <button
+                type="button"
+                onClick={() => setShowSubtaskForm((previous) => !previous)}
+                className="mt-4 rounded-md bg-purple-600 px-3 py-2 text-sm text-white hover:bg-purple-700"
+              >
+                {showSubtaskForm ? "Cancel Subtask" : "Create Subtask"}
+              </button>
+            )}
+            {showSubtaskForm && (
+              <div className="mt-5 rounded-lg border border-gray-200 p-4">
+                <h3 className="mb-3 font-semibold">Create Subtask</h3>
+                <CreateSubtask
+                  ticket={ticket}
+                  onCancel={() => setShowSubtaskForm(false)}
+                  onSubtaskCreated={(newSubtask) => {
+                    setShowSubtaskForm(false);
+                    onSubtaskCreated(newSubtask);
+                  }}
+                />
+              </div>
+            )}
             <div className="mt-6">
               <div>
                 <button
@@ -214,8 +238,9 @@ function TicketDetails({ ticket, onClose, onTicketUpdated }) {
                   onClick={() => setActiveTab("comments")}
                   className={`px-4 py-2 text-sm font-medium ${
                     activeTab === "comments"
-                    ? "border-b-2 border-blue-600 text-blue-600"
-                    : "text-gray-500 hover:text-gray-700"}`}
+                      ? "border-b-2 border-blue-600 text-blue-600"
+                      : "text-gray-500 hover:text-gray-700"
+                  }`}
                 >
                   Comments
                 </button>
@@ -224,18 +249,19 @@ function TicketDetails({ ticket, onClose, onTicketUpdated }) {
                   onClick={() => setActiveTab("activity")}
                   className={`px-4 py-2 text-sm font-medium ${
                     activeTab === "activity"
-                    ? "border-b-2 border-blue-600 text-blue-600"
-                    : "text-gray-500 hover:text-gray-700"}`}
+                      ? "border-b-2 border-blue-600 text-blue-600"
+                      : "text-gray-500 hover:text-gray-700"
+                  }`}
                 >
                   Activity History
                 </button>
               </div>
               <div>
                 {activeTab === "comments" ? (
-                <TicketComments ticketId={ticket.id}/>
-              ) : (
-                <TicketActivity ticketId={ticket.id}/>
-              )}
+                  <TicketComments ticketId={ticket.id} />
+                ) : (
+                  <TicketActivity ticketId={ticket.id} />
+                )}
               </div>
             </div>
           </div>

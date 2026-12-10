@@ -163,6 +163,9 @@ function ProjectBoard() {
               ...updatedTicket,
             }));
           }}
+          onSubtaskCreated={(newSubtask) => {
+            setTickets((previous) => [...previous, newSubtask]);
+          }}
         />
       )}
     </div>
