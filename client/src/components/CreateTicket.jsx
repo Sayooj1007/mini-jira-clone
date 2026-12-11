@@ -7,6 +7,8 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
     description: "",
     type: "Task",
     priority: "Medium",
+    labels: "",
+    due_date: "",
   });
 
   const [creating, setCreating] = useState(false);
@@ -27,10 +29,14 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
     try {
       setCreating(true);
       setError("");
-
       const response = await api.post("/tickets", {
         project_id: Number(projectId),
         ...formData,
+        labels: formData.labels
+          .split(",")
+          .map((label) => label.trim())
+          .filter((label) => label !== ""),
+        due_date: formData.due_date || null,
       });
 
       onTicketCreated(response.data.ticket);
@@ -75,7 +81,7 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
         >
           <option value="Task">Task</option>
           <option value="Bug">Bug</option>
-          <option value="story">Story</option>
+          <option value="Story">Story</option>
         </select>
 
         <select
@@ -88,6 +94,27 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
           <option value="Medium">Medium</option>
           <option value="High">High</option>
         </select>
+
+        <input
+          type="text"
+          name="labels"
+          placeholder="Labels (comma-separated, e.g. frontend, ui, urgent)"
+          value={formData.labels}
+          onChange={handleChange}
+          className="w-full rounded-lg border p-2"
+        />
+
+        <div>
+          <label className="mb-1 block text-sm font-medium">Due Date</label>
+
+          <input
+            type="date"
+            name="due_date"
+            value={formData.due_date}
+            onChange={handleChange}
+            className="w-full rounded-lg border p-2"
+          />
+        </div>
 
         <div className="flex gap-3">
           <button

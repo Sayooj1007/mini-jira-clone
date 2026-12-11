@@ -84,6 +84,18 @@ const seedDatabase = async () => {
     const ticketTypes = ["Task", "Bug", "Story"];
     const priorities = ["Low", "Medium", "High"];
     const statuses = ["To Do", "In Progress", "In Review", "Done"];
+    const ticketLabels = [
+      ["frontend", "ui"],
+      ["backend", "api"],
+      ["bug"],
+      ["authentication", "security"],
+      ["database"],
+      ["urgent", "bug"],
+      ["performance"],
+      ["documentation"],
+      ["testing", "qa"],
+      ["enhancement"],
+    ];
 
     const ticketTitles = [
       "Implement user authentication",
@@ -131,21 +143,33 @@ const seedDatabase = async () => {
         const type = ticketTypes[i % ticketTypes.length];
         const priority = priorities[i % priorities.length];
         const status = statuses[i % statuses.length];
+        const labels = ticketLabels[i % ticketLabels.length];
+
+        // Give every fifth ticket no due date.
+        // Other tickets receive dates between December 2026 and January 2027.
+        const dueDate =
+          i % 5 === 0
+            ? null
+            : new Date(Date.UTC(2026, 11, 1 + (i % 60)))
+                .toISOString()
+                .slice(0, 10);
 
         const ticketResult = await client.query(
           `INSERT INTO tickets (
-        project_id,
-        ticket_number,
-        title,
-        description,
-        type,
-        priority,
-        status,
-        reporter_id,
-        assignee_id
-      )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-      RETURNING id`,
+    project_id,
+    ticket_number,
+    title,
+    description,
+    type,
+    priority,
+    status,
+    reporter_id,
+    assignee_id,
+    labels,
+    due_date
+  )
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  RETURNING id`,
           [
             projectId,
             i + 1,
@@ -156,6 +180,8 @@ const seedDatabase = async () => {
             status,
             userIds[reporterEmail],
             userIds[assigneeEmail],
+            labels,
+            dueDate,
           ],
         );
 

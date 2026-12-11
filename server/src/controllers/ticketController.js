@@ -9,6 +9,8 @@ const createTicket = async (req, res) => {
     priority,
     assignee_id,
     parent_ticket_id,
+    labels = [],
+    due_date = null,
   } = req.body;
 
   if (
@@ -37,6 +39,30 @@ const createTicket = async (req, res) => {
       success: false,
       message: "invalid ticket priority",
     });
+  }
+  if (
+    !Array.isArray(labels) ||
+    !labels.every(
+      (label) => typeof label === "string" && label.trim().length > 0,
+    )
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "labels must be an array of non-empty strings",
+    });
+  }
+  if (due_date !== null) {
+    if (
+      typeof due_date !== "string" ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(due_date) ||
+      !Number.isFinite(Date.parse(`${due_date}T00:00:00Z`)) ||
+      new Date(`${due_date}T00:00:00Z`).toISOString().slice(0, 10) !== due_date
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "invalid due date. Expected YYYY-MM-DD",
+      });
+    }
   }
 
   if (
@@ -179,17 +205,21 @@ const createTicket = async (req, res) => {
     const { project_key, ticket_number } = numberResult.rows[0];
 
     const ticketResult = await client.query(
-      `INSERT INTO tickets (project_id,
-            ticket_number,
-            title,
-            description,
-            type,
-            priority,
-            reporter_id,
-            assignee_id,
-            parent_ticket_id)
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-            RETURNING *`,
+      `INSERT INTO tickets (
+    project_id,
+    ticket_number,
+    title,
+    description,
+    type,
+    priority,
+    reporter_id,
+    assignee_id,
+    parent_ticket_id,
+    labels,
+    due_date
+  )
+  VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+  RETURNING *`,
       [
         project_id,
         ticket_number,
@@ -200,6 +230,8 @@ const createTicket = async (req, res) => {
         req.user.userId,
         assignee_id ?? null,
         parent_ticket_id ?? null,
+        labels.map((label) => label.trim()),
+        due_date,
       ],
     );
 
@@ -265,6 +297,9 @@ const getProjectTickets = async (req, res) => {
     priority,
     type,
     assignee_id,
+    label,
+    due_from,
+    due_to,
     search,
     sort_by = "ticket_number",
     sort_order = "ASC",
@@ -311,10 +346,47 @@ const getProjectTickets = async (req, res) => {
     });
   }
 
-  if (assignee_id !== undefined && !/^[1-9]\d*$/.test(assignee_id)) {
+  if (
+    assignee_id !== undefined &&
+    (!/^[1-9]\d*$/.test(assignee_id) ||
+      !Number.isSafeInteger(Number(assignee_id)))
+  ) {
     return res.status(400).json({
       success: false,
       message: "invalid assignee id",
+    });
+  }
+  if (label !== undefined && (typeof label !== "string" || !label.trim())) {
+    return res.status(400).json({
+      success: false,
+      message: "invalid label filter",
+    });
+  }
+
+  const isValidDate = (date) =>
+    typeof date === "string" &&
+    /^\d{4}-\d{2}-\d{2}$/.test(date) &&
+    Number.isFinite(Date.parse(`${date}T00:00:00Z`)) &&
+    new Date(`${date}T00:00:00Z`).toISOString().slice(0, 10) === date;
+
+  if (due_from !== undefined && !isValidDate(due_from)) {
+    return res.status(400).json({
+      success: false,
+      message: "invalid due_from date. Expected YYYY-MM-DD",
+    });
+  }
+
+  if (due_to !== undefined && !isValidDate(due_to)) {
+    return res.status(400).json({
+      success: false,
+      message: "invalid due_to date. Expected YYYY-MM-DD",
+    });
+  }
+
+  if (due_from && due_to && due_from > due_to) {
+    return res.status(400).json({
+      success: false,
+      message: "due_from cannot be later than due_to",
     });
   }
 
@@ -342,14 +414,17 @@ const getProjectTickets = async (req, res) => {
     });
   }
 
-  const sortOrder = sort_order.toUpperCase();
-
-  if (!["ASC", "DESC"].includes(sortOrder)) {
+  if (
+    typeof sort_order !== "string" ||
+    !["ASC", "DESC"].includes(sort_order.toUpperCase())
+  ) {
     return res.status(400).json({
       success: false,
       message: "invalid sort order",
     });
   }
+
+  const sortOrder = sort_order.toUpperCase();
 
   try {
     const membershipResult = await pool.query(
@@ -379,7 +454,7 @@ const getProjectTickets = async (req, res) => {
     }
 
     if (type) {
-      filterValues.push(priority);
+      filterValues.push(type);
       conditions.push(`t.type = $${filterValues.length}`);
     }
 
@@ -387,12 +462,26 @@ const getProjectTickets = async (req, res) => {
       filterValues.push(assignee_id);
       conditions.push(`t.assignee_id = $${filterValues.length}`);
     }
+    if (label) {
+      filterValues.push(label);
+      conditions.push(`$${filterValues.length} = ANY(t.labels)`);
+    }
+
+    if (due_from) {
+      filterValues.push(due_from);
+      conditions.push(`t.due_date >= $${filterValues.length}`);
+    }
+
+    if (due_to) {
+      filterValues.push(due_to);
+      conditions.push(`t.due_date <= $${filterValues.length}`);
+    }
 
     if (search && search.trim()) {
       filterValues.push(`%${search.trim()}%`);
       const searchPlaceholder = `$${filterValues.length}`;
       conditions.push(
-        `t.title ILIKE ${searchPlaceholder} OR t.description ILIKE ${searchPlaceholder}`,
+        `(t.title ILIKE ${searchPlaceholder} OR t.description ILIKE ${searchPlaceholder})`,
       );
     }
 
@@ -421,6 +510,8 @@ const getProjectTickets = async (req, res) => {
             t.type,
             t.priority,
             t.status,
+            t.labels,
+            t.due_date,
             t.reporter_id,
             reporter.name AS reporter_name,
             t.assignee_id,
@@ -482,6 +573,8 @@ const getTicketById = async (req, res) => {
             t.type,
             t.priority,
             t.status,
+            t.labels,
+            t.due_date,
             t.reporter_id,
             reporter.name AS reporter_name,
             t.assignee_id,
@@ -537,8 +630,17 @@ const getTicketById = async (req, res) => {
 const updateTicket = async (req, res) => {
   const { ticketId } = req.params;
 
-  const { title, description, type, priority, status, assignee_id, version } =
-    req.body || {};
+  const {
+    title,
+    description,
+    type,
+    priority,
+    status,
+    assignee_id,
+    labels,
+    due_date,
+    version,
+  } = req.body || {};
 
   if (!/^[1-9]\d*$/.test(ticketId)) {
     return res.status(400).json({
@@ -608,15 +710,55 @@ const updateTicket = async (req, res) => {
 
   if (assignee_id !== undefined) {
     if (
-      (assignee_id !== null && !Number.isSafeInteger(assignee_id)) ||
-      assignee_id <= 0
+      assignee_id !== null &&
+      (!Number.isSafeInteger(assignee_id) || assignee_id <= 0)
     ) {
       return res.status(400).json({
         success: false,
         message: "invalid assignee id",
       });
     }
+
     updates.push({ column: "assignee_id", value: assignee_id });
+  }
+  if (labels !== undefined) {
+    if (
+      !Array.isArray(labels) ||
+      !labels.every(
+        (label) => typeof label === "string" && label.trim().length > 0,
+      )
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "labels must be an array of non-empty strings",
+      });
+    }
+
+    updates.push({
+      column: "labels",
+      value: labels.map((label) => label.trim()),
+    });
+  }
+  if (due_date !== undefined) {
+    if (due_date !== null) {
+      if (
+        typeof due_date !== "string" ||
+        !/^\d{4}-\d{2}-\d{2}$/.test(due_date) ||
+        !Number.isFinite(Date.parse(`${due_date}T00:00:00Z`)) ||
+        new Date(`${due_date}T00:00:00Z`).toISOString().slice(0, 10) !==
+          due_date
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "invalid due date. Expected YYYY-MM-DD",
+        });
+      }
+    }
+
+    updates.push({
+      column: "due_date",
+      value: due_date,
+    });
   }
 
   if (updates.length === 0) {
@@ -772,7 +914,12 @@ const updateTicket = async (req, res) => {
       const oldValue = currentTicket[field];
       const newValue = updatedTicket[field];
 
-      if (oldValue === newValue) {
+      const valuesAreEqual =
+        Array.isArray(oldValue) && Array.isArray(newValue)
+          ? JSON.stringify(oldValue) === JSON.stringify(newValue)
+          : oldValue === newValue;
+
+      if (valuesAreEqual) {
         continue;
       }
 
@@ -785,8 +932,17 @@ const updateTicket = async (req, res) => {
           req.user.userId,
           "updated",
           field,
-          oldValue === null ? null : String(oldValue),
-          newValue === null ? null : String(newValue),
+          oldValue === null
+            ? null
+            : Array.isArray(oldValue)
+              ? JSON.stringify(oldValue)
+              : String(oldValue),
+
+          newValue === null
+            ? null
+            : Array.isArray(newValue)
+              ? JSON.stringify(newValue)
+              : String(newValue),
         ],
       );
     }

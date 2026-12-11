@@ -21,7 +21,7 @@ function SignIn() {
       localStorage.setItem("token", token);
       console.log("Logged in user:", user);
       alert("Login successful");
-      navigate("/dashboard");
+      navigate("/projects");
     } catch (error) {
       console.error("Login error:", error);
 

@@ -14,6 +14,8 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
     type: ticket.type,
     priority: ticket.priority,
     status: ticket.status,
+    labels: (ticket.labels || []).join(", "),
+    due_date: ticket.due_date ? String(ticket.due_date).slice(0, 10) : "",
   });
 
   const [saving, setSaving] = useState(false);
@@ -37,6 +39,11 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
 
       const response = await api.patch(`/tickets/${ticket.id}`, {
         ...formData,
+        labels: formData.labels
+          .split(",")
+          .map((label) => label.trim())
+          .filter((label) => label !== ""),
+        due_date: formData.due_date || null,
         version: ticket.version,
       });
 
@@ -147,6 +154,34 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
               </select>
             </div>
 
+            <div>
+              <label className="mb-1 block text-sm font-medium">Labels</label>
+
+              <input
+                type="text"
+                name="labels"
+                value={formData.labels}
+                onChange={handleChange}
+                placeholder="frontend, ui, urgent"
+                className="w-full rounded-lg border p-2"
+              />
+              <p className="mt-1 text-xs text-gray-500">
+                Separate multiple labels with commas.
+              </p>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium">Due Date</label>
+
+              <input
+                type="date"
+                name="due_date"
+                value={formData.due_date}
+                onChange={handleChange}
+                className="w-full rounded-lg border p-2"
+              />
+            </div>
+
             <div className="flex gap-3">
               <button
                 type="submit"
@@ -199,6 +234,35 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
                 <p className="text-sm font-medium text-gray-500">Status</p>
 
                 <p className="mt-1 text-gray-800">{ticket.status}</p>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-gray-500">Labels</p>
+
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {ticket.labels?.length > 0 ? (
+                    ticket.labels.map((label) => (
+                      <span
+                        key={label}
+                        className="rounded-full bg-blue-100 px-3 py-1 text-xs font-medium text-blue-700"
+                      >
+                        {label}
+                      </span>
+                    ))
+                  ) : (
+                    <p className="text-gray-800">No labels</p>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <p className="text-sm font-medium text-gray-500">Due Date</p>
+
+                <p className="mt-1 text-gray-800">
+                  {ticket.due_date
+                    ? String(ticket.due_date).slice(0, 10)
+                    : "No due date"}
+                </p>
               </div>
 
               <div>

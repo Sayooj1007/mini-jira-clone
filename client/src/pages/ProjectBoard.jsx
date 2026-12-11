@@ -12,6 +12,15 @@ function ProjectBoard() {
   const [error, setError] = useState("");
   const [showCreateForm, setShowCreateForm] = useState(false);
   const [selectedTicket, setSelectedTicket] = useState(null);
+  const [draggedTicketId, setDraggedTicketId] = useState(null);
+  const [moveError, setMoveError] = useState("");
+  const [movingTicketId, setMovingTicketId] = useState(null);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const [filters, setFilters] = useState({
+    label: "",
+    due_from: "",
+    due_to: "",
+  });
 
   const statuses = ["To Do", "In Progress", "In Review", "Done"];
 
@@ -21,9 +30,15 @@ function ProjectBoard() {
         setLoading(true);
         setError("");
 
-        const response = await api.get(
-          `/tickets/project/${projectId}?page=1&limit=100`,
-        );
+        const response = await api.get(`/tickets/project/${projectId}`, {
+          params: {
+            page: 1,
+            limit: 100,
+            ...(filters.label && { label: filters.label }),
+            ...(filters.due_from && { due_from: filters.due_from }),
+            ...(filters.due_to && { due_to: filters.due_to }),
+          },
+        });
 
         setTickets(response.data.tickets);
       } catch (error) {
@@ -32,13 +47,14 @@ function ProjectBoard() {
         );
       } finally {
         setLoading(false);
+        setHasLoaded(true);
       }
     };
 
     fetchTickets();
-  }, [projectId]);
+  }, [projectId, filters]);
 
-  if (loading) {
+  if (loading && !hasLoaded) {
     return <p>Loading tickets...</p>;
   }
 
@@ -59,6 +75,53 @@ function ProjectBoard() {
     }
   };
 
+  const handleDrop = async (newStatus) => {
+    if (!draggedTicketId) return;
+
+    const draggedTicket = tickets.find(
+      (ticket) => ticket.id === draggedTicketId,
+    );
+
+    if (!draggedTicket || draggedTicket.status === newStatus) {
+      setDraggedTicketId(null);
+      return;
+    }
+
+    try {
+      setMovingTicketId(draggedTicketId);
+      setMoveError("");
+
+      const response = await api.patch(`/tickets/${draggedTicketId}`, {
+        status: newStatus,
+        version: draggedTicket.version,
+      });
+
+      const updatedTicket = response.data.ticket;
+
+      setTickets((previous) =>
+        previous.map((ticket) =>
+          ticket.id === updatedTicket.id
+            ? { ...ticket, ...updatedTicket }
+            : ticket,
+        ),
+      );
+
+      setSelectedTicket((previous) =>
+        previous?.id === updatedTicket.id
+          ? { ...previous, ...updatedTicket }
+          : previous,
+      );
+    } catch (error) {
+      setMoveError(
+        error.response?.data?.message ||
+          "Unable to move ticket. Please try again.",
+      );
+    } finally {
+      setDraggedTicketId(null);
+      setMovingTicketId(null);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-6">
       <h1 className="mb-2 text-2xl font-bold">Project Board</h1>
@@ -73,6 +136,85 @@ function ProjectBoard() {
       >
         + Create Ticket
       </button>
+      <div className="mb-6 rounded-lg border bg-white p-4 shadow-sm">
+        <h2 className="mb-4 font-semibold text-gray-800">Filter Tickets</h2>
+
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {/* Label Filter */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Label
+            </label>
+
+            <input
+              type="text"
+              value={filters.label}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  label: e.target.value,
+                }))
+              }
+              placeholder="e.g. bug, frontend"
+              className="w-full rounded-lg border p-2"
+            />
+          </div>
+
+          {/* Due From */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Due From
+            </label>
+
+            <input
+              type="date"
+              value={filters.due_from}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  due_from: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border p-2"
+            />
+          </div>
+
+          {/* Due To */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Due To
+            </label>
+
+            <input
+              type="date"
+              value={filters.due_to}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  due_to: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border p-2"
+            />
+          </div>
+        </div>
+
+        <div className="mt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={() =>
+              setFilters({
+                label: "",
+                due_from: "",
+                due_to: "",
+              })
+            }
+            className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-100"
+          >
+            Clear Filters
+          </button>
+        </div>
+      </div>
 
       {showCreateForm && (
         <CreateTicket
@@ -83,6 +225,18 @@ function ProjectBoard() {
           onClose={() => setShowCreateForm(false)}
         />
       )}
+      {moveError && (
+        <div className="mb-5 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-700">
+          <p>{moveError}</p>
+
+          <button
+            onClick={() => setMoveError("")}
+            className="ml-3 font-semibold hover:text-red-900"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 gap-5 md:grid-cols-2 xl:grid-cols-4">
         {statuses.map((status) => {
@@ -90,7 +244,18 @@ function ProjectBoard() {
             (ticket) => ticket.status === status,
           );
           return (
-            <div key={status} className="rounded-lg bg-gray-200 p-4">
+            <div
+              key={status}
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.dataTransfer.dropEffect = "move";
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                handleDrop(status);
+              }}
+              className="rounded-lg bg-gray-200 p-4"
+            >
               <div className="mb-4 flex items-center justify-between">
                 <h2 className="font-semibold text-gray-800">{status}</h2>
 
@@ -106,8 +271,19 @@ function ProjectBoard() {
                   statusTickets.map((ticket) => (
                     <div
                       key={ticket.id}
+                      draggable={!movingTicketId}
+                      onDragStart={(e) => {
+                        e.stopPropagation();
+                        setDraggedTicketId(ticket.id);
+                        setMoveError("");
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(ticket.id));
+                      }}
+                      onDragEnd={() => setDraggedTicketId(null)}
                       onClick={() => setSelectedTicket(ticket)}
-                      className="cursor-pointer rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition hover:shadow-md"
+                      className={`cursor-grab rounded-lg border border-gray-200 bg-white p-4 shadow-sm transition hover:shadow-md active:cursor-grabbing ${
+                        draggedTicketId === ticket.id ? "opacity-50" : ""
+                      }`}
                     >
                       <div className="mb-3 flex items-center justify-between">
                         <span className="text-xs font-semibold text-blue-600">
