@@ -12,6 +12,22 @@ function ProjectMembersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+const handleAddMember = async (email, role) => {
+  try {
+    await api.post(`/projects/${projectId}/members`, {
+      email,
+      role,
+    });
+
+    const response = await api.get(`/projects/${projectId}/members`);
+    setMembers(response.data.members);
+
+    alert("Member added successfully!");
+  } catch (error) {
+    alert(error.response?.data?.message || "Failed to add member");
+  }
+};
+
   useEffect(() => {
     const fetchMembers = async () => {
       try {
@@ -62,7 +78,7 @@ function ProjectMembersPage() {
         </button>
       </div>
 
-      <ProjectMembers members={members} currentUserRole={currentUserRole} />
+      <ProjectMembers members={members} currentUserRole={currentUserRole} onAddMember={handleAddMember}/>
     </div>
   );
 }

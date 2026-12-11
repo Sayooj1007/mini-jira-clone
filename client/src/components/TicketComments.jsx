@@ -40,7 +40,7 @@ function TicketComments({ ticketId }) {
       setSubmittingComment(true);
       setCommentsError("");
 
-      const response = await api.post(`/tickets/${ticket.id}/comments`, {
+      const response = await api.post(`/tickets/${ticketId}/comments`, {
         content: newComment.trim(),
       });
 
