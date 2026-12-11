@@ -26,6 +26,7 @@ function ProjectBoard() {
     priority: "",
     type: "",
     assignee_id: "",
+    search: "",
   });
 
   const statuses = ["To Do", "In Progress", "In Review", "Done"];
@@ -47,6 +48,7 @@ function ProjectBoard() {
             ...(filters.priority && { priority: filters.priority }),
             ...(filters.type && { type: filters.type }),
             ...(filters.assignee_id && { assignee_id: filters.assignee_id }),
+            ...(filters.search && { search: filters.search }),
           },
         });
 

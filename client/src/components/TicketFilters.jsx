@@ -15,12 +15,27 @@ function TicketFilters({ filters, setFilters, members }) {
       priority: "",
       type: "",
       assignee_id: "",
+      search: "",
     });
   };
 
   return (
     <div className="mb-6 rounded-lg border bg-white p-4 shadow-sm">
       <h2 className="mb-4 font-semibold text-gray-800">Filter Tickets</h2>
+      {/* Search */}
+      <div className="mb-4">
+        <label className="mb-1 block text-sm font-medium text-gray-700">
+          Search Tickets
+        </label>
+
+        <input
+          type="text"
+          value={filters.search}
+          onChange={(e) => handleChange("search", e.target.value)}
+          placeholder="Search by title or description..."
+          className="w-full rounded-lg border p-2"
+        />
+      </div>
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-3">
         {/* Label */}
