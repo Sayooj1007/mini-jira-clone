@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import api from "../services/api";
 import CreateTicket from "../components/CreateTicket";
 import TicketDetails from "../components/TicketDetails";
@@ -7,17 +7,35 @@ import TicketFilters from "../components/TicketFilters";
 
 function ProjectBoard() {
   const { projectId } = useParams();
+  const navigate = useNavigate();
+
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const currentPage = Math.max(1, Number(searchParams.get("page")) || 1);
+
+  const ticketsPerPage = Math.min(
+    100,
+    Math.max(1, Number(searchParams.get("limit")) || 20),
+  );
 
   const [tickets, setTickets] = useState([]);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalTickets, setTotalTickets] = useState(0);
+
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
   const [showCreateForm, setShowCreateForm] = useState(false);
+
   const [selectedTicket, setSelectedTicket] = useState(null);
   const [draggedTicketId, setDraggedTicketId] = useState(null);
   const [moveError, setMoveError] = useState("");
   const [movingTicketId, setMovingTicketId] = useState(null);
   const [hasLoaded, setHasLoaded] = useState(false);
+
   const [members, setMembers] = useState([]);
+  const [currentUserRole, setCurrentUserRole] = useState("");
+
   const [filters, setFilters] = useState({
     label: "",
     due_from: "",
@@ -37,11 +55,10 @@ function ProjectBoard() {
       try {
         setLoading(true);
         setError("");
-
         const response = await api.get(`/tickets/project/${projectId}`, {
           params: {
-            page: 1,
-            limit: 100,
+            page: currentPage,
+            limit: ticketsPerPage,
             ...(filters.label && { label: filters.label }),
             ...(filters.due_from && { due_from: filters.due_from }),
             ...(filters.due_to && { due_to: filters.due_to }),
@@ -54,6 +71,8 @@ function ProjectBoard() {
         });
 
         setTickets(response.data.tickets);
+        setTotalTickets(response.data.pagination.total);
+        setTotalPages(Math.max(1, response.data.pagination.totalPages));
       } catch (error) {
         setError(
           error.response?.data?.message || "Failed to load project tickets",
@@ -65,7 +84,7 @@ function ProjectBoard() {
     };
 
     fetchTickets();
-  }, [projectId, filters]);
+  }, [projectId, filters, currentPage]);
 
   useEffect(() => {
     const fetchMembers = async () => {
@@ -73,6 +92,16 @@ function ProjectBoard() {
         const response = await api.get(`/projects/${projectId}/members`);
 
         setMembers(response.data.members);
+
+        const currentUserId = Number(
+          JSON.parse(atob(localStorage.getItem("token").split(".")[1])).userId,
+        );
+
+        const currentUser = response.data.members.find(
+          (member) => member.id === currentUserId,
+        );
+
+        setCurrentUserRole(currentUser?.role || "");
       } catch (error) {
         console.error(
           "Failed to fetch project members:",
@@ -94,6 +123,14 @@ function ProjectBoard() {
 
     return () => clearTimeout(timer);
   }, [searchInput, setFilters]);
+
+  useEffect(() => {
+    setSearchParams((previous) => {
+      const updated = new URLSearchParams(previous);
+      updated.set("page", "1");
+      return updated;
+    });
+  }, [filters, setSearchParams]);
 
   if (loading && !hasLoaded) {
     return <p>Loading tickets...</p>;
@@ -163,6 +200,34 @@ function ProjectBoard() {
     }
   };
 
+  const handleRemoveMember = async (userId) => {
+    const confirmed = window.confirm(
+      "Are you sure you want to remove this member?",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      await api.delete(`/projects/${projectId}/members/${userId}`);
+
+      const response = await api.get(`/projects/${projectId}/members`);
+
+      setMembers(response.data.members);
+
+      const currentUserId = Number(
+        JSON.parse(atob(localStorage.getItem("token").split(".")[1])).userId,
+      );
+
+      const currentUser = response.data.members.find(
+        (member) => member.id === currentUserId,
+      );
+
+      setCurrentUserRole(currentUser?.role || "");
+    } catch (error) {
+      alert(error.response?.data?.message || "Failed to remove member");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-gray-100 p-6">
       <h1 className="mb-2 text-2xl font-bold">Project Board</h1>
@@ -176,6 +241,13 @@ function ProjectBoard() {
         className="mb-6 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
       >
         + Create Ticket
+      </button>
+
+      <button
+        onClick={() => navigate(`/projects/${projectId}/members`)}
+        className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+      >
+        View Members
       </button>
       <TicketFilters
         filters={filters}
@@ -290,6 +362,48 @@ function ProjectBoard() {
           );
         })}
       </div>
+
+      <div className="mt-6 flex items-center justify-between rounded-lg bg-white p-4 shadow-sm">
+        <p className="text-sm text-gray-600">
+          Showing {tickets.length} tickets on page {currentPage} of {totalPages}{" "}
+          ({totalTickets} total tickets)
+        </p>
+
+        <div className="flex gap-2">
+          <button
+            onClick={() => {
+              setSearchParams((previous) => {
+                const updated = new URLSearchParams(previous);
+                updated.set("page", String(currentPage - 1));
+                return updated;
+              });
+            }}
+            disabled={currentPage === 1 || loading}
+            className="rounded border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Previous
+          </button>
+
+          <span className="flex items-center px-3 text-sm font-medium">
+            {currentPage} / {totalPages}
+          </span>
+
+          <button
+            onClick={() => {
+              setSearchParams((previous) => {
+                const updated = new URLSearchParams(previous);
+                updated.set("page", String(currentPage + 1));
+                return updated;
+              });
+            }}
+            disabled={currentPage >= totalPages || loading}
+            className="rounded border px-4 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Next
+          </button>
+        </div>
+      </div>
+
       {selectedTicket && (
         <TicketDetails
           key={selectedTicket.id}
