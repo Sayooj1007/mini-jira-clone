@@ -112,7 +112,7 @@ Install the following:
 ### Step 1: Clone the repository
 
 ```bash
-git clone <YOUR_GITHUB_REPOSITORY_URL>
+git clone <https://github.com/Sayooj1007/mini-jira-clone.git>
 cd Mini-Jira-Clone
 ```
 
