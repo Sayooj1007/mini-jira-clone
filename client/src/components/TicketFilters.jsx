@@ -1,4 +1,4 @@
-function TicketFilters({ filters, setFilters, members }) {
+function TicketFilters({ filters, setFilters, members, searchInput, setSearchInput }) {
   const handleChange = (field, value) => {
     setFilters((previous) => ({
       ...previous,
@@ -27,11 +27,10 @@ function TicketFilters({ filters, setFilters, members }) {
         <label className="mb-1 block text-sm font-medium text-gray-700">
           Search Tickets
         </label>
-
         <input
           type="text"
-          value={filters.search}
-          onChange={(e) => handleChange("search", e.target.value)}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           placeholder="Search by title or description..."
           className="w-full rounded-lg border p-2"
         />

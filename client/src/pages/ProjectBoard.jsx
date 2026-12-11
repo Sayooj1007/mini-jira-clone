@@ -28,6 +28,7 @@ function ProjectBoard() {
     assignee_id: "",
     search: "",
   });
+  const [searchInput, setSearchInput] = useState("");
 
   const statuses = ["To Do", "In Progress", "In Review", "Done"];
 
@@ -82,6 +83,17 @@ function ProjectBoard() {
 
     fetchMembers();
   }, [projectId]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setFilters((previous) => ({
+        ...previous,
+        search: searchInput,
+      }));
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [searchInput, setFilters]);
 
   if (loading && !hasLoaded) {
     return <p>Loading tickets...</p>;
@@ -169,6 +181,8 @@ function ProjectBoard() {
         filters={filters}
         setFilters={setFilters}
         members={members}
+        searchInput={searchInput}
+        setSearchInput={setSearchInput}
       />
 
       {showCreateForm && (
