@@ -947,12 +947,27 @@ const updateTicket = async (req, res) => {
       );
     }
 
+    const updatedTicketResult = await client.query(
+      `SELECT
+      t.*,
+      u.name AS assignee_name,
+      r.name AS reporter_name,
+      p.project_key,
+      p.project_key || '-' || t.ticket_number AS ticket_key
+   FROM tickets t
+   LEFT JOIN users u ON t.assignee_id = u.id
+   JOIN users r ON t.reporter_id = r.id
+   JOIN projects p ON t.project_id = p.id
+   WHERE t.id = $1`,
+      [ticketId],
+    );
+
     await client.query("COMMIT");
 
     return res.status(200).json({
       success: true,
       message: "Ticket updated successfully",
-      ticket: updateResult.rows[0],
+      ticket: updatedTicketResult.rows[0],
     });
   } catch (error) {
     await client.query("ROLLBACK");

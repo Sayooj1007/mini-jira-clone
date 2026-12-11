@@ -4,7 +4,7 @@ import TicketComments from "./TicketComments";
 import TicketActivity from "./TicketActivity";
 import CreateSubtask from "./CreateSubtask";
 
-function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
+function TicketDetails({ ticket, members, onClose, onTicketUpdated, onSubtaskCreated }) {
   const [activeTab, setActiveTab] = useState("comments");
   const [isEditing, setIsEditing] = useState(false);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
@@ -14,6 +14,7 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
     type: ticket.type,
     priority: ticket.priority,
     status: ticket.status,
+    assignee_id: ticket.assignee_id || "",
     labels: (ticket.labels || []).join(", "),
     due_date: ticket.due_date ? String(ticket.due_date).slice(0, 10) : "",
   });
@@ -39,6 +40,7 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
 
       const response = await api.patch(`/tickets/${ticket.id}`, {
         ...formData,
+        assignee_id: formData.assignee_id ? Number(formData.assignee_id) : null,
         labels: formData.labels
           .split(",")
           .map((label) => label.trim())
@@ -136,6 +138,27 @@ function TicketDetails({ ticket, onClose, onTicketUpdated, onSubtaskCreated }) {
                 <option value="Low">Low</option>
                 <option value="Medium">Medium</option>
                 <option value="High">High</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                Assignee
+              </label>
+
+              <select
+                name="assignee_id"
+                value={formData.assignee_id}
+                onChange={handleChange}
+                className="w-full rounded-lg border p-2"
+              >
+                <option value="">Unassigned</option>
+
+                {members.map((member) => (
+                  <option key={member.id} value={member.id}>
+                    {member.name} ({member.role})
+                  </option>
+                ))}
               </select>
             </div>
 

@@ -188,6 +188,7 @@ function ProjectBoard() {
       {showCreateForm && (
         <CreateTicket
           projectId={projectId}
+          members={members}
           onTicketCreated={(newTicket) => {
             setTickets((previous) => [...previous, newTicket]);
           }}
@@ -294,6 +295,7 @@ function ProjectBoard() {
           key={selectedTicket.id}
           ticket={selectedTicket}
           onClose={() => setSelectedTicket(null)}
+          members={members}
           onTicketUpdated={(updatedTicket) => {
             setTickets((previous) =>
               previous.map((ticket) =>

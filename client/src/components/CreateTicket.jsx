@@ -1,7 +1,7 @@
 import { useState } from "react";
 import api from "../services/api";
 
-function CreateTicket({ projectId, onTicketCreated, onClose }) {
+function CreateTicket({ projectId, members, onTicketCreated, onClose }) {
   const [formData, setFormData] = useState({
     title: "",
     description: "",
@@ -12,6 +12,7 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
   });
 
   const [creating, setCreating] = useState(false);
+  const [assigneeId, setAssigneeId] = useState("");
   const [error, setError] = useState("");
 
   const handleChange = (e) => {
@@ -32,6 +33,7 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
       const response = await api.post("/tickets", {
         project_id: Number(projectId),
         ...formData,
+        assignee_id: assigneeId ? Number(assigneeId) : null,
         labels: formData.labels
           .split(",")
           .map((label) => label.trim())
@@ -94,6 +96,26 @@ function CreateTicket({ projectId, onTicketCreated, onClose }) {
           <option value="Medium">Medium</option>
           <option value="High">High</option>
         </select>
+
+        <div>
+          <label className="mb-1 block text-sm font-medium text-gray-700">
+            Assignee
+          </label>
+
+          <select
+            value={assigneeId}
+            onChange={(e) => setAssigneeId(e.target.value)}
+            className="w-full rounded-lg border p-2"
+          >
+            <option value="">Unassigned</option>
+
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.name} ({member.role})
+              </option>
+            ))}
+          </select>
+        </div>
 
         <input
           type="text"
