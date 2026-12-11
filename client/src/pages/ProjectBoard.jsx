@@ -20,6 +20,9 @@ function ProjectBoard() {
     label: "",
     due_from: "",
     due_to: "",
+    status: "",
+    priority: "",
+    type: "",
   });
 
   const statuses = ["To Do", "In Progress", "In Review", "Done"];
@@ -37,6 +40,9 @@ function ProjectBoard() {
             ...(filters.label && { label: filters.label }),
             ...(filters.due_from && { due_from: filters.due_from }),
             ...(filters.due_to && { due_to: filters.due_to }),
+            ...(filters.status && { status: filters.status }),
+            ...(filters.priority && { priority: filters.priority }),
+            ...(filters.type && { type: filters.type }),
           },
         });
 
@@ -139,7 +145,7 @@ function ProjectBoard() {
       <div className="mb-6 rounded-lg border bg-white p-4 shadow-sm">
         <h2 className="mb-4 font-semibold text-gray-800">Filter Tickets</h2>
 
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3 xl:grid-cols-3">
           {/* Label Filter */}
           <div>
             <label className="mb-1 block text-sm font-medium text-gray-700">
@@ -197,6 +203,76 @@ function ProjectBoard() {
               className="w-full rounded-lg border p-2"
             />
           </div>
+
+          {/* status */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Status
+            </label>
+
+            <select
+              value={filters.status}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  status: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border p-2"
+            >
+              <option value="">All Statuses</option>
+              <option value="To Do">To Do</option>
+              <option value="In Progress">In Progress</option>
+              <option value="In Review">In Review</option>
+              <option value="Done">Done</option>
+            </select>
+          </div>
+
+          {/*priority*/}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Priority
+            </label>
+
+            <select
+              value={filters.priority}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  priority: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border p-2"
+            >
+              <option value="">All Priorities</option>
+              <option value="Low">Low</option>
+              <option value="Medium">Medium</option>
+              <option value="High">High</option>
+            </select>
+          </div>
+
+          {/*Type*/}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-gray-700">
+              Type
+            </label>
+
+            <select
+              value={filters.type}
+              onChange={(e) =>
+                setFilters((previous) => ({
+                  ...previous,
+                  type: e.target.value,
+                }))
+              }
+              className="w-full rounded-lg border p-2"
+            >
+              <option value="">All Types</option>
+              <option value="Task">Task</option>
+              <option value="Bug">Bug</option>
+              <option value="Story">Story</option>
+            </select>
+          </div>
         </div>
 
         <div className="mt-4 flex justify-end">
@@ -207,6 +283,9 @@ function ProjectBoard() {
                 label: "",
                 due_from: "",
                 due_to: "",
+                status: "",
+                priority: "",
+                type: "",
               })
             }
             className="rounded-lg border px-4 py-2 text-sm hover:bg-gray-100"
