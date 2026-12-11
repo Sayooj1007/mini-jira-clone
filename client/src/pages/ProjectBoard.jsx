@@ -125,12 +125,14 @@ function ProjectBoard() {
   }, [searchInput, setFilters]);
 
   useEffect(() => {
-    setSearchParams((previous) => {
-      const updated = new URLSearchParams(previous);
-      updated.set("page", "1");
-      return updated;
-    });
-  }, [filters, setSearchParams]);
+    if (currentPage !== 1) {
+      setSearchParams((previous) => {
+        const updated = new URLSearchParams(previous);
+        updated.set("page", "1");
+        return updated;
+      });
+    }
+  }, [filters]);
 
   if (loading && !hasLoaded) {
     return <p>Loading tickets...</p>;
@@ -235,20 +237,23 @@ function ProjectBoard() {
       <p className="mb-6 text-gray-600">
         Project ID: {projectId} | Total Tickets: {tickets.length}
       </p>
+      <div className="flex items-start justify-items-start gap-2">
+        {(currentUserRole === "Admin" || currentUserRole === "Member") && (
+          <button
+            onClick={() => setShowCreateForm(true)}
+            className="mb-6 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
+          >
+            + Create Ticket
+          </button>
+        )}
 
-      <button
-        onClick={() => setShowCreateForm(true)}
-        className="mb-6 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700"
-      >
-        + Create Ticket
-      </button>
-
-      <button
-        onClick={() => navigate(`/projects/${projectId}/members`)}
-        className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
-      >
-        View Members
-      </button>
+        <button
+          onClick={() => navigate(`/projects/${projectId}/members`)}
+          className="rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700"
+        >
+          View Members
+        </button>
+      </div>
       <TicketFilters
         filters={filters}
         setFilters={setFilters}
@@ -410,6 +415,7 @@ function ProjectBoard() {
           ticket={selectedTicket}
           onClose={() => setSelectedTicket(null)}
           members={members}
+          userRole={currentUserRole}
           onTicketUpdated={(updatedTicket) => {
             setTickets((previous) =>
               previous.map((ticket) =>

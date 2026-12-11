@@ -4,7 +4,7 @@ import TicketComments from "./TicketComments";
 import TicketActivity from "./TicketActivity";
 import CreateSubtask from "./CreateSubtask";
 
-function TicketDetails({ ticket, members, onClose, onTicketUpdated, onSubtaskCreated }) {
+function TicketDetails({ ticket, members, userRole, onClose, onTicketUpdated, onSubtaskCreated }) {
   const [activeTab, setActiveTab] = useState("comments");
   const [isEditing, setIsEditing] = useState(false);
   const [showSubtaskForm, setShowSubtaskForm] = useState(false);
@@ -64,12 +64,14 @@ function TicketDetails({ ticket, members, onClose, onTicketUpdated, onSubtaskCre
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-xl font-bold">Ticket Details</h2>
           <div className="flex gap-2">
-            <button
-              onClick={() => setIsEditing(true)}
-              className="rounded-lg bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
-            >
-              Edit
-            </button>
+            {(userRole === "Admin" || userRole === "Member") && (
+              <button
+                onClick={() => setIsEditing(true)}
+                className="rounded-lg bg-blue-600 px-3 py-1 text-white hover:bg-blue-700"
+              >
+                Edit
+              </button>
+            )}
 
             <button
               onClick={onClose}
@@ -296,15 +298,16 @@ function TicketDetails({ ticket, members, onClose, onTicketUpdated, onSubtaskCre
                 </p>
               </div>
             </div>
-            {!ticket.parent_ticket_id && (
-              <button
-                type="button"
-                onClick={() => setShowSubtaskForm((previous) => !previous)}
-                className="mt-4 rounded-md bg-purple-600 px-3 py-2 text-sm text-white hover:bg-purple-700"
-              >
-                {showSubtaskForm ? "Cancel Subtask" : "Create Subtask"}
-              </button>
-            )}
+            {(userRole === "Admin" || userRole === "Member") &&
+              !ticket.parent_ticket_id && (
+                <button
+                  type="button"
+                  onClick={() => setShowSubtaskForm((previous) => !previous)}
+                  className="mt-4 rounded-md bg-purple-600 px-3 py-2 text-sm text-white hover:bg-purple-700"
+                >
+                  {showSubtaskForm ? "Cancel Subtask" : "Create Subtask"}
+                </button>
+              )}
             {showSubtaskForm && (
               <div className="mt-5 rounded-lg border border-gray-200 p-4">
                 <h3 className="mb-3 font-semibold">Create Subtask</h3>
